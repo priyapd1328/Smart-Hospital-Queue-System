@@ -1,0 +1,61 @@
+/* 1. Global Variables & Typography */
+:root {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  /* Standardizing colors - avoids the 'dark mode' force from Vite */
+  color: #1e293b;
+  background-color: #f1f5f9;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 2. Full-Screen Reset */
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  /* This prevents the horizontal scrollbar (white space on the right) */
+  overflow-x: hidden; 
+  display: block; 
+}
+
+/* 3. Link Styles */
+a {
+  font-weight: 500;
+  color: #3b82f6;
+  text-decoration: inherit;
+  transition: color 0.2s;
+}
+
+a:hover {
+  color: #2563eb;
+}
+
+/* 4. Global Button Reset (Clean & Modern) */
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+}
+
+button:focus,
+button:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+/* 5. Utility class for hidden overflow */
+.no-scroll {
+  overflow: hidden;
+}

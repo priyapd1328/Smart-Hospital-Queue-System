@@ -1,0 +1,60 @@
+/* 1. Reset everything to use Border-Box */
+/* This ensures padding doesn't push elements wider than the screen */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* 2. Global HTML/Body Reset */
+html, body {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important; 
+  min-height: 100vh !important;
+  background-color: #f1f5f9;
+  font-family: 'Inter', sans-serif;
+  display: block !important; 
+  /* Prevents horizontal scrolling caused by any stray elements */
+  overflow-x: hidden; 
+}
+
+/* 3. The Absolute Reset for #root (Vite's container) */
+#root {
+  width: 100% !important;
+  max-width: none !important; /* Forces removal of the 1280px limit */
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+  text-align: left !important;
+}
+
+/* 4. Ensure the App wrapper is a full-width column */
+.App {
+  width: 100% !important;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 5. Wide View Table Adjustments */
+table {
+  width: 100%;
+  border-collapse: collapse; /* Better than border-spacing for professional UI */
+  background: white;
+}
+
+/* 6. Custom Scrollbar for a modern look */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
