@@ -4,8 +4,10 @@ const db = require('../config/db');
 
 // POST: Register a new patient (Remote Check-in)
 router.post('/register', async (req, res) => {
-    const { patient_name, phone_number, visit_reason, doctor_id } = req.body;
+    const { patient_name, phone_number, visit_reason, doctor_id, is_emergency } = req.body; 
+    
     try {
+        // --- 1. Step: Save or Update Patient Info ---
         const patientUpsertQuery = `
             INSERT INTO patients (phone_number, full_name) 
             VALUES (?, ?) 
@@ -13,23 +15,31 @@ router.post('/register', async (req, res) => {
         `;
         await db.query(patientUpsertQuery, [phone_number, patient_name]);
 
-        const tokenQuery = `
-            SELECT COUNT(*) + 1 AS nextToken 
-            FROM appointments 
+        // --- 2. Step: Generate Token Number ---
+        const [tokenResults] = await db.query(`
+            SELECT COUNT(*) + 1 AS nextToken FROM appointments 
             WHERE doctor_id = ? AND DATE(created_at) = CURDATE()
-        `;
-        const [tokenResults] = await db.query(tokenQuery, [doctor_id]);
+        `, [doctor_id]);
         const token_number = tokenResults[0].nextToken || 1;
 
+        // --- 3. Step: Insert Appointment with Emergency Flag ---
         const insertQuery = `
-            INSERT INTO appointments (patient_name, phone_number, visit_reason, doctor_id, token_number, status) 
-            VALUES (?, ?, ?, ?, ?, 'pending')
+            INSERT INTO appointments (patient_name, phone_number, visit_reason, doctor_id, token_number, status, is_emergency) 
+            VALUES (?, ?, ?, ?, ?, 'pending', ?)
         `;
 
-        await db.query(insertQuery, [patient_name, phone_number, visit_reason || 'General Consultation', doctor_id, token_number]);
+        await db.query(insertQuery, [
+            patient_name, 
+            phone_number, 
+            visit_reason || (is_emergency ? 'Emergency' : 'General Consultation'), 
+            doctor_id, 
+            token_number, 
+            is_emergency ? 1 : 0 
+        ]);
 
         return res.status(200).json({ message: "Registered successfully", token_number: token_number });
     } catch (err) {
+        console.error("Registration Error:", err);
         return res.status(500).json({ message: "Failed to register patient", error: err.message });
     }
 });
@@ -42,8 +52,8 @@ router.get('/doctor-queue/:id', async (req, res) => {
             SELECT * FROM appointments 
             WHERE doctor_id = ? AND status != 'completed'
             ORDER BY 
-                CASE WHEN visit_reason = 'Emergency / Acute Pain' THEN 1 ELSE 2 END, 
-                token_number ASC
+                is_emergency DESC, -- 🚨 Emergency patients (1) jump to the top
+                token_number ASC    -- Then by token order
         `;
         const [results] = await db.query(query, [doctorId]);
         res.status(200).json(results);
@@ -55,7 +65,7 @@ router.get('/doctor-queue/:id', async (req, res) => {
 // PUT: Update Status & Trigger Real-Time Notifications
 router.put('/update-status', async (req, res) => {
     const { appointment_id, status } = req.body;
-    const io = req.app.get('socketio'); // 1. Access the Socket.io instance
+    const io = req.app.get('socketio'); 
 
     try {
         if (status === 'called') {
@@ -66,20 +76,19 @@ router.put('/update-status', async (req, res) => {
             // AUTO-COMPLETE RULE: Clear previous patient
             await db.query("UPDATE appointments SET status = 'completed' WHERE doctor_id = ? AND status = 'called'", [doctorId]);
 
-            // 2. LOGIC: Find the next 2 patients in the queue to notify them
-            // We look for 'pending' patients for THIS doctor, following our priority rules
+            // FIND NEXT PATIENTS: Based on priority column
             const [nextPatients] = await db.query(`
                 SELECT token_number FROM appointments 
-                WHERE doctor_id = ? AND status = 'pending' AND token_number > ?
+                WHERE doctor_id = ? AND status = 'pending'
                 ORDER BY 
-                    CASE WHEN visit_reason = 'Emergency / Acute Pain' THEN 1 ELSE 2 END, 
+                    is_emergency DESC, 
                     token_number ASC 
                 LIMIT 2
-            `, [doctorId, currentToken]);
+            `, [doctorId]);
 
-            // 3. EMIT: Send alerts to the next people if they exist
+            // Notify next patients in line
             nextPatients.forEach((patient, index) => {
-                const distance = index + 1; // 1 person away or 2 people away
+                const distance = index + 1;
                 io.to(`token_${patient.token_number}`).emit('queue_update', {
                     message: `Token #${currentToken} is now in consultation. You are ${distance} person(s) away. Please be ready!`,
                     type: 'notification'
@@ -87,12 +96,12 @@ router.put('/update-status', async (req, res) => {
             });
         }
 
-        // 4. Update the actual patient status
+        // Update the actual patient status
         await db.query('UPDATE appointments SET status = ? WHERE id = ?', [status, appointment_id]);
 
-        res.status(200).json({ message: "Status updated and notifications sent to next patients" });
+        res.status(200).json({ message: "Status updated and notifications sent" });
     } catch (err) {
-        console.error(err);
+        console.error("Status Update Error:", err);
         res.status(500).json({ error: err.message });
     }
 });

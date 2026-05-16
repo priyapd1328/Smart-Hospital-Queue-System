@@ -5,7 +5,6 @@ import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client'; 
 import { toast, Toaster } from 'react-hot-toast'; 
 
-// Connect to backend
 const socket = io('http://localhost:5000');
 
 function DoctorDashboard() {
@@ -25,8 +24,8 @@ function DoctorDashboard() {
 
   useEffect(() => {
     fetchQueue();
+    // Refresh every 5 seconds to catch new remote check-ins
     const interval = setInterval(fetchQueue, 5000);
-    
     socket.on('connect', () => console.log("Connected to Socket Server"));
 
     return () => {
@@ -38,11 +37,7 @@ function DoctorDashboard() {
   const handleNotifyDelay = () => {
     const delayMsg = "Dr. Aris is currently attending an emergency. Please expect a 15-20 minute delay.";
     socket.emit('doctor_delay', { msg: delayMsg }); 
-    
-    toast.error("Delay notification sent to all patients!", { 
-      icon: '📢',
-      style: { borderRadius: '10px', background: '#333', color: '#fff' }
-    });
+    toast.error("Delay notification sent to all patients!", { icon: '📢' });
   };
 
   const activePatient = queue.find(p => p.status === 'called');
@@ -57,11 +52,7 @@ function DoctorDashboard() {
       });
 
       if (newStatus === 'called') {
-        // --- NEW: Trigger Predictive Queue Notifications ---
-        // This notifies the current patient AND the next 2 in line via server.js
         socket.emit('call_next', token);
-
-        // Voice announcement for the room
         const speech = new SpeechSynthesisUtterance(`Now calling token number ${token}, ${patientName}`);
         window.speechSynthesis.speak(speech);
         toast.success(`Calling Token #${token}`, { icon: '📞' });
@@ -100,29 +91,13 @@ function DoctorDashboard() {
           👨‍⚕️ Dr. Aris Control Panel
         </h2>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button 
-            onClick={handleNotifyDelay} 
-            style={{ 
-              display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', 
-              borderRadius: '8px', cursor: 'pointer', border: 'none', 
-              background: '#f59e0b', color: 'white', fontWeight: 'bold',
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
-            }}>
-            <Megaphone size={18} /> Notify Delay
-          </button>
-
-          <button onClick={fetchQueue} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '10px 15px', borderRadius: '8px', cursor: 'pointer', border: '1px solid #cbd5e1', background: 'white' }}>
-            <RefreshCw size={18} /> Refresh
-          </button>
-          
-          <button onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '10px 15px', borderRadius: '8px', cursor: 'pointer', backgroundColor: '#ef4444', color: 'white', border: 'none', fontWeight: 'bold' }}>
-            <LogOut size={18} /> Logout
-          </button>
+          <button onClick={handleNotifyDelay} style={delayBtnStyle}><Megaphone size={18} /> Notify Delay</button>
+          <button onClick={fetchQueue} style={refreshBtnStyle}><RefreshCw size={18} /> Refresh</button>
+          <button onClick={handleLogout} style={logoutBtnStyle}><LogOut size={18} /> Logout</button>
         </div>
       </header>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '30px' }}>
-        {/* Statistics Cards */}
         <div style={cardStyle('#3b82f6')}>
           <div style={cardLabelStyle}><Users size={20} /> <strong>Total Queue</strong></div>
           <div style={cardValueStyle}>{queue.length}</div>
@@ -131,7 +106,8 @@ function DoctorDashboard() {
         <div style={cardStyle('#ef4444')}>
           <div style={cardLabelStyle}><AlertCircle size={20} color="#ef4444" /> <strong>Emergencies</strong></div>
           <div style={{...cardValueStyle, color: '#ef4444'}}>
-            {queue.filter(p => p.visit_reason === 'Emergency / Acute Pain').length}
+            {/* 🚨 UPDATED: Check for is_emergency flag instead of text */}
+            {queue.filter(p => p.is_emergency === 1).length}
           </div>
         </div>
 
@@ -156,7 +132,8 @@ function DoctorDashboard() {
           <tbody>
             {queue.length > 0 ? queue.map((patient) => {
               const styles = getStatusStyle(patient.status);
-              const isEmergency = patient.visit_reason === 'Emergency / Acute Pain';
+              // 🚨 UPDATED: Using the boolean flag from database
+              const isEmergency = patient.is_emergency === 1;
               const isBeingCalled = patient.status === 'called';
 
               return (
@@ -172,7 +149,10 @@ function DoctorDashboard() {
                     </div>
                   </td>
                   <td style={tdStyle}>
-                    <div style={{ fontSize: '1.1rem', fontWeight: isEmergency ? 'bold' : '500' }}>{patient.patient_name}</div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: isEmergency ? 'bold' : '500', textAlign: 'left' }}>
+                      {patient.patient_name} 
+                      {isEmergency && <span style={{ color: '#ef4444', fontSize: '0.8rem', marginLeft: '10px' }}>🚨 PRIORITY</span>}
+                    </div>
                   </td>
                   <td style={tdStyle}>
                     <span style={{ 
@@ -213,7 +193,7 @@ function DoctorDashboard() {
   );
 }
 
-// Sub-styles for cleaner code
+// Styles
 const cardStyle = (color) => ({ background: 'white', padding: '25px', borderRadius: '15px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: `6px solid ${color}` });
 const cardLabelStyle = { display: 'flex', alignItems: 'center', gap: '10px', color: '#64748b' };
 const cardValueStyle = { fontSize: '32px', fontWeight: 'bold', marginTop: '10px' };
@@ -223,5 +203,8 @@ const callBtnStyle = { backgroundColor: '#2563eb', color: 'white', border: 'none
 const emergencyBtnStyle = { ...callBtnStyle, backgroundColor: '#ef4444' };
 const disabledBtnStyle = { ...callBtnStyle, backgroundColor: '#cbd5e1', cursor: 'not-allowed' };
 const finishBtnStyle = { backgroundColor: '#10b981', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' };
+const delayBtnStyle = { display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '8px', cursor: 'pointer', border: 'none', background: '#f59e0b', color: 'white', fontWeight: 'bold' };
+const refreshBtnStyle = { display: 'flex', alignItems: 'center', gap: '5px', padding: '10px 15px', borderRadius: '8px', cursor: 'pointer', border: '1px solid #cbd5e1', background: 'white' };
+const logoutBtnStyle = { display: 'flex', alignItems: 'center', gap: '5px', padding: '10px 15px', borderRadius: '8px', cursor: 'pointer', backgroundColor: '#ef4444', color: 'white', border: 'none', fontWeight: 'bold' };
 
 export default DoctorDashboard;

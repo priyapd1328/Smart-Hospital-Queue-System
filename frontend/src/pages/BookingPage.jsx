@@ -12,6 +12,8 @@ function BookingPage() {
   const [token, setToken] = useState(null);
   const [patientName, setPatientName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  // 1. ADDED STATE HERE (Inside the function)
+  const [isEmergency, setIsEmergency] = useState(false);
 
   useEffect(() => {
     const fetchDoctors = async () => {
@@ -29,7 +31,6 @@ function BookingPage() {
     if (token) {
       socket.emit('join_token_room', token);
 
-      // --- Personal Queue Update (Green Bubble - 1 Minute Duration) ---
       socket.on('queue_update', (data) => {
         toast.custom((t) => (
           <div
@@ -48,7 +49,6 @@ function BookingPage() {
               position: 'relative'
             }}
           >
-            {/* Manual Dismiss Button */}
             <button 
                 onClick={() => toast.dismiss(t.id)}
                 style={{ position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none', cursor: 'pointer', color: '#166534', fontWeight: 'bold' }}>
@@ -67,10 +67,9 @@ function BookingPage() {
               {data.message}
             </div>
           </div>
-        ), { duration: 60000 }); // Set to 60 seconds
+        ), { duration: 60000 });
       });
 
-      // --- Global Notification (White/Gray Bubble - 1 Minute Duration) ---
       socket.on('global_notification', (message) => {
         toast.custom((t) => (
           <div
@@ -89,7 +88,6 @@ function BookingPage() {
               position: 'relative'
             }}
           >
-            {/* Manual Dismiss Button */}
             <button 
                 onClick={() => toast.dismiss(t.id)}
                 style={{ position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontWeight: 'bold' }}>
@@ -108,7 +106,7 @@ function BookingPage() {
               {message}
             </div>
           </div>
-        ), { duration: 60000 }); // Set to 60 seconds
+        ), { duration: 60000 });
       });
     }
 
@@ -124,9 +122,11 @@ function BookingPage() {
       const res = await axios.post('http://localhost:5000/api/appointments/register', {
         patient_name: patientName,
         phone_number: phoneNumber,
-        visit_reason: "General Consultation",
+        // 2. UPDATED LOGIC: Sends "EMERGENCY" if box is checked
+        visit_reason: isEmergency ? "EMERGENCY" : "General Consultation", 
         doctor_id: selectedDoctor,
-        appointment_date: date 
+        appointment_date: date,
+        is_emergency: isEmergency // 🚨 Added field for backend
       });
       
       setToken(res.data.token_number);
@@ -176,6 +176,28 @@ function BookingPage() {
           <label style={labelStyle}>Preferred Visit Date:</label>
           <input type="date" onChange={(e) => setDate(e.target.value)} style={inputStyle} required />
 
+          {/* 3. ADDED THE EMERGENCY BOX HERE (Before the button) */}
+          <div style={{ 
+              margin: '20px 0', 
+              padding: '10px', 
+              border: '1px solid #e2e8f0', 
+              borderRadius: '10px',
+              backgroundColor: isEmergency ? '#fff1f2' : 'transparent',
+              transition: 'all 0.3s'
+          }}>
+              <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '10px' }}>
+                  <input 
+                      type="checkbox" 
+                      checked={isEmergency} 
+                      onChange={(e) => setIsEmergency(e.target.checked)} 
+                      style={{ width: '20px', height: '20px' }}
+                  />
+                  <span style={{ fontWeight: 'bold', color: isEmergency ? '#be123c' : '#475569' }}>
+                      {isEmergency ? '🚨 THIS IS AN EMERGENCY' : 'Mark as Emergency?'}
+                  </span>
+              </label>
+          </div>
+
           <button type="submit" style={buttonStyle}>Register & Get Token</button>
         </form>
       )}
@@ -185,6 +207,6 @@ function BookingPage() {
 
 const labelStyle = { fontWeight: '600', display: 'block', marginBottom: '6px', marginTop: '15px', color: '#475569', fontSize: '14px' };
 const inputStyle = { width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1', boxSizing: 'border-box', fontSize: '15px', outlineColor: '#3b82f6' };
-const buttonStyle = { width: '100%', padding: '16px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '10px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', marginTop: '30px', transition: 'all 0.2s' };
+const buttonStyle = { width: '100%', padding: '16px', backgroundColor: '#3b82f6', color: 'white', border: 'none', borderRadius: '10px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', marginTop: '10px', transition: 'all 0.2s' };
 
 export default BookingPage;
